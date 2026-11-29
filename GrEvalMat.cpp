@@ -45,7 +45,7 @@ int getNumberOfCDs(const char* dbPath, int n) {
     std::string tableName = "[" + std::to_string(n) + " chords]";
     std::string sql = "SELECT MAX([id]) FROM " + tableName;
     if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, 0) != SQLITE_OK) {
-        std::cerr << "Failed to prepare statement: " << sqlite3_errmsg(db) << std::endl;
+        std::cerr << "Failed to prepare 1st statement: " << sqlite3_errmsg(db) << std::endl;
         sqlite3_close(db);
         return -1;
     }
@@ -76,7 +76,7 @@ int getNumberOfVs(const char* dbPath, int n) {
     std::string tableName = "[" + std::to_string(n) + " chords]";
     std::string sql = "SELECT MAX([id]) FROM " + tableName;
     if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, 0) != SQLITE_OK) {
-        std::cerr << "Failed to prepare statement: " << sqlite3_errmsg(db) << std::endl;
+        std::cerr << "Failed to prepare 2nd statement: " << sqlite3_errmsg(db) << std::endl;
         sqlite3_close(db);
         return -1;
     }
@@ -226,9 +226,60 @@ int main() {
     int n;
     std::cout << "Please enter the desired number of chords (degree of the cocycles) : n = " << std::flush;
     std::cin >> n;
+        //First safeguard: check that all the required diagram tables are present, namely here CD.db, V.db and idV.db with n-chords. We will only check idV.db since it cannot exist without the other two.
     
-            {//First checking that the n-chord table doesn't already exist in GEM.db
-    const char* checkdb = "GEM.db";
+{   //First checking that the (n-1)-chord table does exist in idCD.db
+    const char* checkdb = "idCD.db";
+    std::string tableName = std::to_string(n-1) + " chords";
+    sqlite3* db = nullptr;
+   //std::cout << "[DEBUG] Opening database: " << checkdb << std::endl;
+    if (sqlite3_open(checkdb, &db) != SQLITE_OK) {
+        std::cerr << "Cannot open database " << checkdb << ": "
+                  << (db ? sqlite3_errmsg(db) : "unknown error") << std::endl;
+        sqlite3_close(db);
+        return 1;
+    }
+
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql =
+        "SELECT name FROM sqlite_master WHERE type='table';";
+
+    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
+   //std::cout << "[DEBUG] prepare rc = " << rc << std::endl;
+    if (rc != SQLITE_OK) {
+        std::cerr << "Prepare failed: " << sqlite3_errmsg(db) << std::endl;
+        sqlite3_close(db);
+        return 1;
+    }
+
+   //std::cout << "[DEBUG] Tables visible in the database:" << std::endl;
+    bool tableExists = false;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const unsigned char* name = sqlite3_column_text(stmt, 0);
+       //std::cout << "[DEBUG]   - "
+       //           << (name ? reinterpret_cast<const char*>(name) : "(null)")
+       //           << std::endl;
+        if (name && tableName == reinterpret_cast<const char*>(name)) {
+            tableExists = true;
+        }
+    }
+    sqlite3_finalize(stmt);
+
+   //std::cout << "[DEBUG] tableName = '" << tableName << "'"
+   //           << ", tableExists = " << (tableExists ? "true" : "false")
+   //           << std::endl;
+    sqlite3_close(db);
+
+    if (!tableExists) {
+        std::cerr << "Error: the list of " << n-1 << "-chord idCD-diagrams hasn't been built in "
+                  << checkdb << "; please run idCD_gen ; aborting." << std::endl;
+        return 1;
+    }
+   //std::cout << "[DEBUG] Table does not exist, continuing." << std::endl;
+}
+    
+{   //Second: checking that the n-chord table does exist in idV.db
+    const char* checkdb = "idV.db";
     std::string tableName = std::to_string(n) + " chords";
     sqlite3* db = nullptr;
    //std::cout << "[DEBUG] Opening database: " << checkdb << std::endl;
@@ -239,6 +290,56 @@ int main() {
         return 1;
     }
 
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql =
+        "SELECT name FROM sqlite_master WHERE type='table';";
+
+    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr);
+   //std::cout << "[DEBUG] prepare rc = " << rc << std::endl;
+    if (rc != SQLITE_OK) {
+        std::cerr << "Prepare failed: " << sqlite3_errmsg(db) << std::endl;
+        sqlite3_close(db);
+        return 1;
+    }
+
+   //std::cout << "[DEBUG] Tables visible in the database:" << std::endl;
+    bool tableExists = false;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const unsigned char* name = sqlite3_column_text(stmt, 0);
+       //std::cout << "[DEBUG]   - "
+       //           << (name ? reinterpret_cast<const char*>(name) : "(null)")
+       //           << std::endl;
+        if (name && tableName == reinterpret_cast<const char*>(name)) {
+            tableExists = true;
+        }
+    }
+    sqlite3_finalize(stmt);
+
+   //std::cout << "[DEBUG] tableName = '" << tableName << "'"
+   //           << ", tableExists = " << (tableExists ? "true" : "false")
+   //           << std::endl;
+    sqlite3_close(db);
+
+    if (!tableExists) {
+        std::cerr << "Error: the list of " << n << "-chord idV-diagrams hasn't been built in "
+                  << checkdb << "; please run idV_gen ; aborting." << std::endl;
+        return 1;
+    }
+   //std::cout << "[DEBUG] Table does not exist, continuing." << std::endl;
+}
+    
+            {//Third: checking that the n-chord table doesn't already exist in GEM.db
+    const char* checkdb = "GEM.db";
+    std::string tableName = std::to_string(n) + " chords";
+    sqlite3* db = nullptr;
+   //std::cout << "[DEBUG] Opening database: " << checkdb << std::endl;
+    if (sqlite3_open(checkdb, &db) != SQLITE_OK) {
+        std::cerr << "Cannot open database " << checkdb << ": "
+                  << (db ? sqlite3_errmsg(db) : "unknown error") << std::endl;
+        sqlite3_close(db);
+        return 1;
+    }
+    
     sqlite3_stmt* stmt = nullptr;
     const char* sql =
         "SELECT name FROM sqlite_master WHERE type='table';";
@@ -300,7 +401,7 @@ int main() {
     }
 
     if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
-        std::cerr << "Failed to prepare statement: " << sqlite3_errmsg(db) << std::endl;
+        std::cerr << "Failed to prepare third statement: " << sqlite3_errmsg(db) << std::endl;
         sqlite3_close(db);
         return 1;
     }
@@ -342,6 +443,8 @@ int main() {
     sqlite3_finalize(stmt);
     sqlite3_close(db);
     sqlite3_close(resultDb);
+
+std::cout << "Evaluation Matrix successfully stored in GEM.db" << std::endl;
 
     return 0;
 }
